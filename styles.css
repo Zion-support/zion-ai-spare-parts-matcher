@@ -1,0 +1,33 @@
+:root {
+  --bg: #0b0f1a; --card: #121828; --acc: #8cb1ff; --green: #58d69f;
+  --text: #e8ecf4; --muted: #aab5cc;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--acc); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid #ffdc80; outline-offset: 3px; }
+.skip { position: absolute; inset: .5rem auto auto .5rem; opacity: 0; padding: .5rem .75rem; z-index: 1; background: var(--bg); }
+.skip:focus { opacity: 1; }
+.languages, .actions, .vendors { display: flex; flex-wrap: wrap; gap: .8rem; justify-content: center; }
+.languages { padding: .8rem 1rem; border-bottom: 1px solid #263752; }
+.languages a { padding: .3rem .45rem; }
+.languages a[aria-current="page"] { font-weight: 700; border-bottom: 2px solid currentColor; }
+header { padding: clamp(2rem, 6vw, 4rem) 1.25rem; text-align: center; background: linear-gradient(160deg,#0b0f1a,#14203a); }
+.badge { display: inline-block; background: #263b65; font-size: .85rem; padding: .35rem .9rem; border-radius: 1.5rem; }
+h1 { font-size: clamp(2rem, 6vw, 2.65rem); line-height: 1.14; margin: 1rem auto; }
+.sub, .scope { color: var(--muted); max-width: 45rem; margin: 0 auto 1.25rem; }
+.cta { display: inline-block; max-width: 100%; padding: .7rem 1.05rem; border: 2px solid var(--green); border-radius: .5rem; font-weight: 650; }
+.cta.guide { background: var(--green); color: #071a13; }
+.cta:not(.guide) { color: var(--green); }
+.cta.alt { border-color: var(--acc); color: var(--acc); }
+section { max-width: 68rem; margin: auto; padding: clamp(2rem, 5vw, 3.5rem) 1.25rem; }
+h2 { font-size: clamp(1.4rem, 4vw, 1.75rem); text-align: center; margin-bottom: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.card { background: var(--card); border: 1px solid #24344d; border-radius: .75rem; padding: 1rem 1.25rem; min-width: 0; overflow-wrap: break-word; }
+.card h3 { color: var(--acc); font-size: 1.15rem; margin-bottom: .4rem; }
+.card p { color: var(--muted); }
+.vendors { margin-top: 1.25rem; }
+.vendors span { background: #1a2440; padding: .3rem .8rem; border-radius: .5rem; }
+.net { background: #0d1322; border-top: 1px solid #263752; }
+footer { text-align: center; padding: 1.5rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid #263752; }
