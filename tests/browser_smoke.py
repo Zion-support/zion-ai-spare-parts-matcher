@@ -1,0 +1,157 @@
+"""Exercise the static guide in Chrome with no calls to production."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import threading
+import unittest
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = "https://ziontechgroup.com"
+APP = "/zion-ai-spare-parts-matcher/"
+LOCALES = {
+    "en": ("en", "index.html"),
+    "pt": ("pt-BR", "index-pt-br.html"),
+    "es": ("es", "index-es.html"),
+    "fr": ("fr", "index-fr.html"),
+    "de": ("de", "index-de.html"),
+}
+LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.values())}
+ORIGINAL_NON_DISCOVERY = [
+    "/en/plans/", "/zion-ai-quote-builder/", "/", "/zion-ai-field-dispatch/",
+    "/zion-ai-quote-builder/", "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
+]
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+class LocaleBrowserTest(unittest.TestCase):
+    def test_keyboard_locale_paths_and_reflow(self):
+        handler = partial(QuietHandler, directory=str(ROOT))
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            server_thread.start()
+            local = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(channel="chrome")
+                    try:
+                        for width in (390, 1280):
+                            with self.subTest(width=width):
+                                self.check_viewport(browser, local, width)
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                server_thread.join(timeout=5)
+
+    def check_viewport(self, browser, local, width):
+        external_requests = []
+
+        def intercept(route):
+            url = route.request.url
+            path = urlsplit(url).path
+            if url.startswith(local + "/") and path in LOCAL_ASSETS:
+                route.continue_()
+            elif route.request.is_navigation_request() and url.startswith(ORIGIN + "/"):
+                external_requests.append(url.split("#", 1)[0])
+                route.fulfill(content_type="text/html", body="<title>Local destination fixture</title>")
+            else:
+                route.abort()
+
+        context = browser.new_context(
+            viewport={"width": width, "height": 844}, service_workers="block",
+        )
+        context.route("**/*", intercept)
+        page = context.new_page()
+        page.set_default_timeout(8000)
+        try:
+            for code, (language, filename) in LOCALES.items():
+                with self.subTest(width=width, locale=code):
+                    start = local + ("/" if code == "en" else f"/{filename}")
+                    response = page.goto(start)
+                    self.assertIsNotNone(response)
+                    self.assertEqual(response.status, 200)
+                    self.check_page(page, code, language, filename, width)
+                    page.keyboard.press("Tab")
+                    expect(page.locator(":focus")).to_have_attribute("href", "#guide")
+                    page.keyboard.press("Enter")
+                    expect(page.locator("#guide")).to_be_focused()
+                    self.assertEqual(page.url, start + "#guide")
+
+                    for index, (target_language, target_file) in enumerate(LOCALES.values()):
+                        page.goto(start)
+                        page.keyboard.press("Tab")  # Skip link
+                        for _ in range(index + 1):
+                            page.keyboard.press("Tab")
+                        chosen = page.locator(".languages a").nth(index)
+                        expect(chosen).to_be_focused()
+                        expect(chosen).to_have_attribute("lang", target_language)
+                        self.assertEqual(chosen.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                        page.keyboard.press("Enter")
+                        page.wait_for_url(f"{local}/{target_file}", wait_until="domcontentloaded")
+                        expect(page.locator("html")).to_have_attribute("lang", target_language)
+
+                    page.goto(start)
+                    for _ in range(7):  # Skip link, five language links, then the guide
+                        page.keyboard.press("Tab")
+                    guide = page.locator(".cta.guide")
+                    expect(guide).to_be_focused()
+                    guide_url = f"{ORIGIN}/{code}{APP}#task-example"
+                    expect(guide).to_have_attribute("href", guide_url)
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(guide_url, wait_until="domcontentloaded")
+                    self.assertEqual(external_requests[-1], guide_url.split("#", 1)[0])
+        finally:
+            context.close()
+
+    def check_page(self, page, code, language, filename, width):
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        expect(page.locator("main h2")).to_have_count(2)
+        expect(page.locator("h1")).to_be_visible()
+        expect(page.locator(".scope")).to_be_visible()
+        expect(page.locator(".card")).to_have_count(12)
+        expect(page.locator("form, input, select, textarea, script, [contenteditable]")).to_have_count(0)
+        self.assertTrue(page.title().startswith(page.locator("h1").inner_text() + " |"))
+        expect(page.locator('meta[name="description"]')).to_have_attribute(
+            "content", page.locator(".sub").inner_text(),
+        )
+        canonical = ORIGIN + APP + ("" if code == "en" else filename)
+        expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", canonical)
+        expected_alternates = {
+            lang: ORIGIN + APP + ("" if key == "en" else target)
+            for key, (lang, target) in LOCALES.items()
+        }
+        expected_alternates["x-default"] = ORIGIN + APP
+        self.assertEqual(
+            page.locator('link[rel="alternate"]').evaluate_all(
+                '(items) => Object.fromEntries(items.map((link) => [link.hreflang, link.href]))'
+            ),
+            expected_alternates,
+        )
+        expect(page.locator(".languages a")).to_have_count(5)
+        active = page.locator('.languages a[aria-current="page"]')
+        expect(active).to_have_count(1)
+        expect(active).to_have_attribute("hreflang", language)
+        discovery = f"{ORIGIN}/{code}/discovery/#dq"
+        expect(page.locator(f'a[href="{discovery}"][hreflang="{language}"]')).to_have_count(2)
+        actual = page.locator('a[href^="https://"]').evaluate_all("(items) => items.map((a) => a.href)")
+        guide = f"{ORIGIN}/{code}{APP}#task-example"
+        self.assertEqual(
+            [link for link in actual if link not in {guide, discovery}],
+            [ORIGIN + path for path in ORIGINAL_NON_DISCOVERY],
+        )
+        # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
+        self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
+        viewport, scroll = page.evaluate("[window.innerWidth, document.documentElement.scrollWidth]")
+        self.assertEqual(viewport, width)
+        self.assertLessEqual(scroll, width)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

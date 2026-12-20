@@ -1,0 +1,30 @@
+name: Spare Parts locale browser QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index*.html'
+      - 'styles.css'
+      - 'tests/browser_smoke.py'
+      - '.github/workflows/locale-browser-qa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Chrome localized guide
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up pinned Playwright and check runner Chrome
+        run: |
+          google-chrome --version
+          python3 -m venv "$RUNNER_TEMP/spares-qa"
+          "$RUNNER_TEMP/spares-qa/bin/python" -m pip install 'playwright==1.59.0'
+      - name: Check localized desktop and mobile navigation
+        run: '"$RUNNER_TEMP/spares-qa/bin/python" tests/browser_smoke.py'
