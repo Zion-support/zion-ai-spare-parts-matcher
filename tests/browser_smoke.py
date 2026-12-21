@@ -19,10 +19,16 @@ LOCALES = {
     "de": ("de", "index-de.html"),
 }
 LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.values())}
+QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
+PRODUCT = "/zion-ai-quote-builder/"
 ORIGINAL_NON_DISCOVERY = [
-    "/en/plans/", "/zion-ai-quote-builder/", "/", "/zion-ai-field-dispatch/",
-    "/zion-ai-quote-builder/", "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
+    "/en/plans/", "{quote}", "/", "/zion-ai-field-dispatch/",
+    PRODUCT, "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
 ]
+
+
+def quote_example(code):
+    return f"{ORIGIN}/zion-app-network/field-quote-readiness-2026{QUOTE_SUFFIX[code]}.html#quote-cost-evidence-example"
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -84,6 +90,30 @@ class LocaleBrowserTest(unittest.TestCase):
                     expect(page.locator("#guide")).to_be_focused()
                     self.assertEqual(page.url, start + "#guide")
 
+                    quote_url = quote_example(code)
+                    page.keyboard.press("Tab")
+                    quote_link = page.locator("#quote-cost-guide")
+                    expect(quote_link).to_be_focused()
+                    expect(quote_link).to_have_attribute("hreflang", language)
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(quote_url, wait_until="domcontentloaded")
+                    self.assertEqual(external_requests[-1], quote_url.split("#", 1)[0])
+
+                    page.goto(start + "#guide")
+                    expect(page.locator("#guide")).to_be_focused()
+                    for _ in range(4):  # Cost example, Zion, Field Dispatch, then legacy product
+                        page.keyboard.press("Tab")
+                    product_link = page.locator("#quote-builder-product")
+                    expect(product_link).to_be_focused()
+                    expect(product_link).to_have_attribute("href", ORIGIN + PRODUCT)
+                    expect(product_link).to_have_attribute("hreflang", "en")
+                    if code != "en":
+                        self.assertIn({
+                            "pt": "(em inglês)", "es": "(en inglés)",
+                            "fr": "(en anglais)", "de": "(auf Englisch)",
+                        }[code], product_link.inner_text())
+                    print(f"Native quote links: {language} at {width}px")
+
                     for index, (target_language, target_file) in enumerate(LOCALES.values()):
                         page.goto(start)
                         page.keyboard.press("Tab")  # Skip link
@@ -144,7 +174,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [ORIGIN + path for path in ORIGINAL_NON_DISCOVERY],
+            [quote_example(code) if path == "{quote}" else ORIGIN + path for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
