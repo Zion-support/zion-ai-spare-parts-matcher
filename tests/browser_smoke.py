@@ -23,7 +23,7 @@ LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.
 QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
 PRODUCT = "/zion-ai-quote-builder/"
 ORIGINAL_NON_DISCOVERY = [
-    "/en/plans/", "{quote}", "/", "/zion-ai-field-dispatch/",
+    "/en/plans/", "{quote}", "{scope}", "/", "/zion-ai-field-dispatch/",
     PRODUCT, "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
 ]
 
@@ -40,6 +40,34 @@ def plan_path(code):
 
 def plan_language(code):
     return "pt-BR" if code == "pt" else "en"
+
+
+PROCUREMENT_CONTRACTS = {
+    "en": [
+        "https://ziontechgroup.com/ai-procurement-copilot/#scope-example",
+        "Compare supplier offers with the same scope"
+    ],
+    "pt": [
+        "https://ziontechgroup.com/ai-procurement-copilot/index-pt-br.html#scope-example",
+        "Compare propostas de fornecedores com o mesmo escopo"
+    ],
+    "es": [
+        "https://ziontechgroup.com/ai-procurement-copilot/index-es.html#scope-example",
+        "Compare las ofertas de proveedores con el mismo alcance"
+    ],
+    "fr": [
+        "https://ziontechgroup.com/ai-procurement-copilot/index-fr.html#scope-example",
+        "Comparez les offres de fournisseurs à périmètre identique"
+    ],
+    "de": [
+        "https://ziontechgroup.com/ai-procurement-copilot/index-de.html#scope-example",
+        "Lieferantenangebote mit demselben Leistungsumfang vergleichen"
+    ]
+}
+
+
+def procurement_example(code):
+    return PROCUREMENT_CONTRACTS[code][0]
 
 
 def quote_example(code):
@@ -59,6 +87,19 @@ class LocaleBrowserTest(unittest.TestCase):
                 links = re.findall(r'<a class="cta alt" href="([^"]+)"([^>]*)>([^<]+)</a>', html)
                 attrs = '' if code == 'en' else ' hreflang="' + plan_language(code) + '"'
                 self.assertEqual(links, [(ORIGIN + plan_path(code), attrs, PLAN_LABELS[code])])
+
+    def test_procurement_scope_contract(self):
+        for code, (language, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                links = re.findall(r'<a id="procurement-scope-link" href="([^"]+)" hreflang="([^"]+)">([^<]+)</a>', html)
+                destination, label = PROCUREMENT_CONTRACTS[code]
+                self.assertEqual(links, [(destination, language, label)])
+                card = re.search(r'<article class="card">[^\n]*id="quote-cost-guide"[^\n]*</article>', html)
+                self.assertIsNotNone(card)
+                self.assertLess(card.group(0).index('id="quote-cost-guide"'), card.group(0).index('id="procurement-scope-link"'))
+                self.assertEqual(html.count('id="procurement-scope-link"'), 1)
+                print(f'Native procurement scope contract: {language}')
 
     def test_keyboard_locale_paths_and_reflow(self):
         handler = partial(QuietHandler, directory=str(ROOT))
@@ -89,7 +130,12 @@ class LocaleBrowserTest(unittest.TestCase):
                 route.continue_()
             elif route.request.is_navigation_request() and url.startswith(ORIGIN + "/"):
                 external_requests.append(url.split("#", 1)[0])
-                if path in ("/plans/", "/en/plans/"):
+                if url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in PROCUREMENT_CONTRACTS.values()}:
+                    key = next(key for key, v in PROCUREMENT_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
+                    lang = LOCALES[key][0]
+                    canonical = url.split("#", 1)[0]
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><h2 id="scope-example" tabindex="-1">Procurement scope fixture</h2></main></html>')
+                elif path in ("/plans/", "/en/plans/"):
                     lang = "pt-BR" if path == "/plans/" else "en"
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{ORIGIN + path}"></head><main><h1>Plans fixture</h1></main></html>')
                 else:
@@ -128,7 +174,24 @@ class LocaleBrowserTest(unittest.TestCase):
 
                     page.goto(start + "#guide")
                     expect(page.locator("#guide")).to_be_focused()
-                    for _ in range(4):  # Cost example, Zion, Field Dispatch, then legacy product
+                    page.keyboard.press("Tab")
+                    expect(page.locator("#quote-cost-guide")).to_be_focused()
+                    page.keyboard.press("Tab")
+                    scope_link = page.locator("#procurement-scope-link")
+                    expect(scope_link).to_be_focused()
+                    expect(scope_link).to_have_attribute("href", procurement_example(code))
+                    expect(scope_link).to_have_attribute("hreflang", language)
+                    self.assertEqual(scope_link.inner_text(), PROCUREMENT_CONTRACTS[code][1])
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(procurement_example(code), wait_until="domcontentloaded")
+                    expect(page.locator("#scope-example")).to_be_focused()
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", procurement_example(code).split("#", 1)[0])
+                    print(f"Native procurement scope Tab/Enter destination: {language} at {width}px")
+
+                    page.goto(start + "#guide")
+                    expect(page.locator("#guide")).to_be_focused()
+                    for _ in range(5):  # Cost example, procurement scope, Zion, Field Dispatch, then legacy product
                         page.keyboard.press("Tab")
                     product_link = page.locator("#quote-builder-product")
                     expect(product_link).to_be_focused()
@@ -218,7 +281,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [quote_example(code) if path == "{quote}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
+            [quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
