@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 import threading
 import unittest
 from urllib.parse import urlsplit
@@ -27,6 +28,20 @@ ORIGINAL_NON_DISCOVERY = [
 ]
 
 
+PLAN_LABELS = {
+    "en": "See plans", "pt": "Ver planos", "es": "Ver planes (en inglés)",
+    "fr": "Voir les offres (en anglais)", "de": "Tarife ansehen (auf Englisch)",
+}
+
+
+def plan_path(code):
+    return "/plans/" if code == "pt" else "/en/plans/"
+
+
+def plan_language(code):
+    return "pt-BR" if code == "pt" else "en"
+
+
 def quote_example(code):
     return f"{ORIGIN}/zion-app-network/field-quote-readiness-2026{QUOTE_SUFFIX[code]}.html#quote-cost-evidence-example"
 
@@ -37,6 +52,14 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 class LocaleBrowserTest(unittest.TestCase):
+    def test_plans_language_contract(self):
+        for code, (_, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                links = re.findall(r'<a class="cta alt" href="([^"]+)"([^>]*)>([^<]+)</a>', html)
+                attrs = '' if code == 'en' else ' hreflang="' + plan_language(code) + '"'
+                self.assertEqual(links, [(ORIGIN + plan_path(code), attrs, PLAN_LABELS[code])])
+
     def test_keyboard_locale_paths_and_reflow(self):
         handler = partial(QuietHandler, directory=str(ROOT))
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -66,7 +89,11 @@ class LocaleBrowserTest(unittest.TestCase):
                 route.continue_()
             elif route.request.is_navigation_request() and url.startswith(ORIGIN + "/"):
                 external_requests.append(url.split("#", 1)[0])
-                route.fulfill(content_type="text/html", body="<title>Local destination fixture</title>")
+                if path in ("/plans/", "/en/plans/"):
+                    lang = "pt-BR" if path == "/plans/" else "en"
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{ORIGIN + path}"></head><main><h1>Plans fixture</h1></main></html>')
+                else:
+                    route.fulfill(content_type="text/html", body="<title>Local destination fixture</title>")
             else:
                 route.abort()
 
@@ -137,6 +164,23 @@ class LocaleBrowserTest(unittest.TestCase):
                     page.keyboard.press("Enter")
                     page.wait_for_url(guide_url, wait_until="domcontentloaded")
                     self.assertEqual(external_requests[-1], guide_url.split("#", 1)[0])
+
+                    page.goto(start)
+                    for _ in range(9):  # Skip, five locale links, guide, Discovery, then Plans.
+                        page.keyboard.press("Tab")
+                    plans = page.locator(".cta.alt")
+                    expect(plans).to_be_focused()
+                    self.assertEqual(plans.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                    target = ORIGIN + plan_path(code)
+                    expect(plans).to_have_attribute("href", target)
+                    self.assertEqual(plans.get_attribute("hreflang"), None if code == "en" else plan_language(code))
+                    self.assertEqual(plans.inner_text(), PLAN_LABELS[code])
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(target, wait_until="domcontentloaded")
+                    expect(page.locator("html")).to_have_attribute("lang", plan_language(code))
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", target)
+                    self.assertEqual(external_requests[-1], target)
+                    print(f"Native Plans keyboard destination: {language} at {width}px")
         finally:
             context.close()
 
@@ -174,7 +218,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [quote_example(code) if path == "{quote}" else ORIGIN + path for path in ORIGINAL_NON_DISCOVERY],
+            [quote_example(code) if path == "{quote}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
