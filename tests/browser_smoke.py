@@ -21,7 +21,35 @@ LOCALES = {
 }
 LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.values())}
 QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
-PRODUCT = "/zion-ai-quote-builder/"
+PRODUCT_CONTRACTS = {
+    "en": [
+        "https://ziontechgroup.com/quote-builder-ai/#calculator",
+        "Quote Builder: manual cost scenario",
+        "Fictional case: 2 spares are required, but the supplier confirms only 1 at USD 200. Record USD 200 as the confirmed partial cost, not the total; the second unit’s price and availability remain pending. The local calculator does not import the bill of materials, check stock, generate or approve a quote, or authorize a purchase. Do not enter an unknown cost as zero."
+    ],
+    "pt": [
+        "https://ziontechgroup.com/quote-builder-ai/pt/#calculator",
+        "Gerador de propostas: cenário manual de custos",
+        "Caso fictício: são necessárias 2 peças, mas o fornecedor confirma apenas 1 a US$ 200. Registre US$ 200 como custo parcial confirmado, não como total; o preço e a disponibilidade da segunda peça seguem pendentes. A calculadora local não importa a lista de materiais, consulta estoque, gera ou aprova propostas nem autoriza compras. Não informe custo desconhecido como zero."
+    ],
+    "es": [
+        "https://ziontechgroup.com/quote-builder-ai/es/#calculator",
+        "Generador de propuestas: escenario manual de costes",
+        "Caso ficticio: se necesitan 2 repuestos, pero el proveedor confirma solo 1 a 200 USD. Registre 200 USD como coste parcial confirmado, no como total; el precio y la disponibilidad de la segunda unidad siguen pendientes. La calculadora local no importa la lista de materiales, consulta existencias, genera ni aprueba ofertas ni autoriza compras. No indique un coste desconocido como cero."
+    ],
+    "fr": [
+        "https://ziontechgroup.com/quote-builder-ai/fr/#calculator",
+        "Calculateur de devis : scénario manuel de coûts",
+        "Cas fictif : 2 pièces sont nécessaires, mais le fournisseur n’en confirme qu’une à 200 USD. Consignez 200 USD comme coût partiel confirmé, et non comme total ; le prix et la disponibilité de la seconde pièce restent à confirmer. Le calculateur local n’importe pas la nomenclature, ne vérifie pas les stocks, ne génère ni n’approuve de devis et n’autorise pas d’achat. Ne saisissez pas un coût inconnu comme zéro."
+    ],
+    "de": [
+        "https://ziontechgroup.com/quote-builder-ai/de/#calculator",
+        "Angebotsrechner: manuelles Kostenszenario",
+        "Fiktiver Fall: 2 Ersatzteile werden benötigt, doch der Lieferant bestätigt nur 1 Stück für 200 USD. Erfassen Sie 200 USD als bestätigte Teilkosten, nicht als Gesamtbetrag; Preis und Verfügbarkeit des zweiten Teils sind offen. Der lokale Rechner importiert keine Stückliste, prüft keinen Bestand, erstellt oder genehmigt kein Angebot und erteilt keine Kauffreigabe. Geben Sie unbekannte Kosten nicht als null ein."
+    ]
+}
+PRODUCT = "{product}"
+CURRENCY = {"en": "USD", "pt": "BRL", "es": "USD", "fr": "EUR", "de": "EUR"}
 ORIGINAL_NON_DISCOVERY = [
     "/en/plans/", "{warranty}", "{quote}", "{scope}", "/", "{dispatch}",
     PRODUCT, "{rfp}", "/zion-network/", "/privacy/",
@@ -241,6 +269,25 @@ class LocaleBrowserTest(unittest.TestCase):
                 self.assertNotEqual(re.findall(pattern, stale_copy), expected)
                 print(f'Native RFP demo contract and stale claim/URL rejection: {language}')
 
+    def test_native_quote_product_contract(self):
+        pattern = r'<article class="card"><h3><a id="quote-builder-product" href="([^"]+)" hreflang="([^"]+)">([^<]+)</a></h3><p>([^<]+)</p></article>'
+        readme = (ROOT / "README.md").read_text()
+        for code, (language, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                destination, label, note = PRODUCT_CONTRACTS[code]
+                expected = [(destination, language, label, note)]
+                self.assertEqual(re.findall(pattern, html), expected)
+                self.assertEqual(html.count('id="quote-builder-product"'), 1)
+                cards = re.findall(r'<article class="card">[^\n]*</article>', html.split('<section class="net"', 1)[1])
+                self.assertEqual(len(cards), 6)
+                self.assertIn('id="quote-builder-product"', cards[2])
+                self.assertIn(destination, readme)
+                self.assertNotEqual(re.findall(pattern, html.replace(destination, ORIGIN + "/zion-ai-quote-builder/")), expected)
+                self.assertNotEqual(re.findall(pattern, html.replace(note, "Automatic client-ready quote.")), expected)
+                self.assertNotEqual(re.findall(pattern, html.replace('id="quote-builder-product"', 'data-id="quote-builder-product"')), expected)
+                print(f'Native quote calculator and stale claim/URL/attribute rejection: {language}')
+    
     def test_procurement_scope_contract(self):
         for code, (language, filename) in LOCALES.items():
             with self.subTest(locale=code):
@@ -303,6 +350,12 @@ class LocaleBrowserTest(unittest.TestCase):
                     lang = LOCALES[key][0]
                     canonical = url.split("#", 1)[0]
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><h2 id="dispatch-example" tabindex="-1">Manual qualification fixture</h2><p>20 / 45; written acceptance, matching PO, separate Zion release.</p></main></html>')
+                elif route.request.method == "GET" and url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in PRODUCT_CONTRACTS.values()}:
+                    key = next(key for key, v in PRODUCT_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
+                    lang = LOCALES[key][0]
+                    canonical = url.split("#", 1)[0]
+                    fields = "".join(f'<input id="{name}" type="text" value="">' for name in ("supplier", "labor", "equipment", "tax", "travel", "freight", "import", "other"))
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><section id="calculator" tabindex="-1"><form><select id="currency"><option>{CURRENCY[key]}</option></select>{fields}<input id="markup" value="40"><input id="reviewed" type="checkbox"></form></section></main></html>')
                 elif path in ("/plans/", "/en/plans/"):
                     lang = "pt-BR" if path == "/plans/" else "en"
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{ORIGIN + path}"></head><main><h1>Plans fixture</h1></main></html>')
@@ -408,18 +461,32 @@ class LocaleBrowserTest(unittest.TestCase):
 
                     page.goto(start + "#guide")
                     expect(page.locator("#guide")).to_be_focused()
-                    for _ in range(6):  # Warranty, cost example, procurement scope, Zion, native dispatch, legacy product
+                    for _ in range(6):  # Warranty, cost example, procurement scope, Zion, native dispatch, native quote calculator
                         page.keyboard.press("Tab")
                     product_link = page.locator("#quote-builder-product")
                     expect(product_link).to_be_focused()
-                    expect(product_link).to_have_attribute("href", ORIGIN + PRODUCT)
-                    expect(product_link).to_have_attribute("hreflang", "en")
-                    if code != "en":
-                        self.assertIn({
-                            "pt": "(em inglês)", "es": "(en inglés)",
-                            "fr": "(en anglais)", "de": "(auf Englisch)",
-                        }[code], product_link.inner_text())
-                    print(f"Native quote links: {language} at {width}px")
+                    product_url, label, note = PRODUCT_CONTRACTS[code]
+                    expect(product_link).to_have_attribute("href", product_url)
+                    expect(product_link).to_have_attribute("hreflang", language)
+                    self.assertEqual(product_link.inner_text(), label)
+                    self.assertEqual(product_link.locator("xpath=ancestor::article").locator("p").inner_text(), note)
+                    self.assertEqual(product_link.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(product_url, wait_until="domcontentloaded")
+                    expect(page.locator("#calculator")).to_be_focused()
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", product_url.split("#", 1)[0])
+                    expect(page.locator("#currency")).to_have_value(CURRENCY[code])
+                    for name in ("supplier", "labor", "equipment", "tax", "travel", "freight", "import", "other"):
+                        expect(page.locator("#" + name)).to_have_value("")
+                    expect(page.locator("#markup")).to_have_value("40")
+                    expect(page.locator("#reviewed")).not_to_be_checked()
+                    self.assertEqual(external_requests[-1], product_url.split("#", 1)[0])
+                    page.go_back()
+                    self.assertEqual(page.url, start + "#guide")
+                    self.check_page(page, code, language, filename, width)
+                    print(f"Native quote calculator Tab/Enter/Back with untouched input: {language} at {width}px")
+                    product_link.focus()
                     page.keyboard.press("Tab")
                     rfp_link = page.locator("#rfp-demo-link")
                     expect(rfp_link).to_be_focused()
@@ -521,7 +588,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else dispatch_example(code) if path == "{dispatch}" else rfp_demo(code) if path == "{rfp}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
+            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else dispatch_example(code) if path == "{dispatch}" else rfp_demo(code) if path == "{rfp}" else PRODUCT_CONTRACTS[code][0] if path == PRODUCT else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
