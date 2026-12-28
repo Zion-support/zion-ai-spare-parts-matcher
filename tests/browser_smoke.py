@@ -23,7 +23,7 @@ LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.
 QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
 PRODUCT = "/zion-ai-quote-builder/"
 ORIGINAL_NON_DISCOVERY = [
-    "/en/plans/", "{warranty}", "{quote}", "{scope}", "/", "/zion-ai-field-dispatch/",
+    "/en/plans/", "{warranty}", "{quote}", "{scope}", "/", "{dispatch}",
     PRODUCT, "{rfp}", "/zion-network/", "/privacy/",
 ]
 
@@ -124,6 +124,39 @@ RFP_CONTRACTS = {
 }
 
 
+DISPATCH_CONTRACTS = {
+    "en": [
+        "https://ziontechgroup.com/smart-dispatch-optimizer/#dispatch-example",
+        "Field dispatch: fictional qualification example",
+        "Compare documented qualifications and written availability before proposing a visit. This example does not match technicians automatically, track parts, route, book or dispatch."
+    ],
+    "pt": [
+        "https://ziontechgroup.com/smart-dispatch-optimizer/index-pt-br.html#dispatch-example",
+        "Despacho de campo: exemplo fictício de qualificação",
+        "Compare qualificações documentadas e disponibilidade por escrito antes de propor uma visita. O exemplo não seleciona técnicos automaticamente, não rastreia peças, não roteiriza, não reserva nem envia técnicos."
+    ],
+    "es": [
+        "https://ziontechgroup.com/smart-dispatch-optimizer/index-es.html#dispatch-example",
+        "Despacho de técnicos: ejemplo ficticio de cualificación",
+        "Compare las cualificaciones documentadas y la disponibilidad por escrito antes de proponer una visita. El ejemplo no selecciona técnicos automáticamente, no rastrea piezas, no planifica rutas, no reserva ni envía técnicos."
+    ],
+    "fr": [
+        "https://ziontechgroup.com/smart-dispatch-optimizer/index-fr.html#dispatch-example",
+        "Planification d’interventions : exemple fictif de qualification",
+        "Comparez les qualifications documentées et la disponibilité confirmée par écrit avant de proposer une intervention. Cet exemple ne sélectionne pas automatiquement les techniciens, ne suit pas les pièces, ne calcule pas d’itinéraires, ne réserve ni n’envoie de technicien."
+    ],
+    "de": [
+        "https://ziontechgroup.com/smart-dispatch-optimizer/index-de.html#dispatch-example",
+        "Einsatzplanung: fiktives Qualifikationsbeispiel",
+        "Vergleichen Sie dokumentierte Qualifikationen und schriftlich bestätigte Verfügbarkeit, bevor Sie einen Einsatz vorschlagen. Das Beispiel wählt Techniker nicht automatisch aus, verfolgt keine Teile, plant keine Routen und bucht oder entsendet niemanden."
+    ]
+}
+
+
+def dispatch_example(code):
+    return DISPATCH_CONTRACTS[code][0]
+
+
 def rfp_demo(code):
     return RFP_CONTRACTS[code][0]
 
@@ -169,6 +202,23 @@ class LocaleBrowserTest(unittest.TestCase):
                 self.assertIsNotNone(card)
                 self.assertTrue(card.group(0).startswith('<article class="card"><h3>'))
                 self.assertLess(html.index('id="warranty-evidence-link"'), html.index('id="quote-cost-guide"'))
+
+    def test_native_dispatch_example_contract(self):
+        pattern = r'<article class="card"><h3><a id="dispatch-example-link" href="([^"]+)" hreflang="([^"]+)">([^<]+)</a></h3><p>([^<]+)</p></article>'
+        readme = (ROOT / "README.md").read_text()
+        for code, (language, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                destination, label, note = DISPATCH_CONTRACTS[code]
+                expected = [(destination, language, label, note)]
+                self.assertEqual(re.findall(pattern, html), expected)
+                self.assertEqual(html.count('id="dispatch-example-link"'), 1)
+                cards = re.findall(r'<article class="card">[^\n]*</article>', html.split('<section class="net"', 1)[1])
+                self.assertEqual(len(cards), 6)
+                self.assertIn('id="dispatch-example-link"', cards[1])
+                self.assertIn(destination, readme)
+                self.assertNotEqual(re.findall(pattern, html.replace(destination, ORIGIN + "/zion-ai-field-dispatch/")), expected)
+                self.assertNotEqual(re.findall(pattern, html.replace(note, "Automatic dispatch and live parts tracking.")), expected)
 
     def test_native_rfp_demo_contract(self):
         pattern = r'<article class="card"><h3><a id="rfp-demo-link" href="([^"]+)" hreflang="([^"]+)">([^<]+)</a></h3><p>([^<]+)</p></article>'
@@ -248,6 +298,11 @@ class LocaleBrowserTest(unittest.TestCase):
                     lang = LOCALES[key][0]
                     canonical = url.split("#", 1)[0]
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><section id="demo" tabindex="-1"><h2>Fictional requirements demo fixture</h2><label for="p">Sample requirements</label><textarea id="p"></textarea><button type="button">Generate outline</button><div id="o" style="display:none"></div></section></main></html>')
+                elif route.request.method == "GET" and url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in DISPATCH_CONTRACTS.values()}:
+                    key = next(key for key, v in DISPATCH_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
+                    lang = LOCALES[key][0]
+                    canonical = url.split("#", 1)[0]
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><h2 id="dispatch-example" tabindex="-1">Manual qualification fixture</h2><p>20 / 45; written acceptance, matching PO, separate Zion release.</p></main></html>')
                 elif path in ("/plans/", "/en/plans/"):
                     lang = "pt-BR" if path == "/plans/" else "en"
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{ORIGIN + path}"></head><main><h1>Plans fixture</h1></main></html>')
@@ -330,7 +385,30 @@ class LocaleBrowserTest(unittest.TestCase):
 
                     page.goto(start + "#guide")
                     expect(page.locator("#guide")).to_be_focused()
-                    for _ in range(6):  # Warranty, cost example, procurement scope, Zion, Field Dispatch, legacy product
+                    for _ in range(5):  # Warranty, cost example, procurement scope, Zion, native dispatch
+                        page.keyboard.press("Tab")
+                    dispatch_link = page.locator("#dispatch-example-link")
+                    expect(dispatch_link).to_be_focused()
+                    expect(dispatch_link).to_have_attribute("href", dispatch_example(code))
+                    expect(dispatch_link).to_have_attribute("hreflang", language)
+                    self.assertEqual(dispatch_link.inner_text(), DISPATCH_CONTRACTS[code][1])
+                    self.assertEqual(dispatch_link.locator("xpath=ancestor::article").locator("p").inner_text(), DISPATCH_CONTRACTS[code][2])
+                    self.assertEqual(dispatch_link.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(dispatch_example(code), wait_until="domcontentloaded")
+                    expect(page.locator("#dispatch-example")).to_be_focused()
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", dispatch_example(code).split("#", 1)[0])
+                    expect(page.locator("form, input, select, textarea, button")).to_have_count(0)
+                    self.assertEqual(external_requests[-1], dispatch_example(code).split("#", 1)[0])
+                    page.go_back()
+                    self.assertEqual(page.url, start + "#guide")
+                    self.check_page(page, code, language, filename, width)
+                    print(f"Native dispatch qualification Tab/Enter/Back: {language} at {width}px")
+
+                    page.goto(start + "#guide")
+                    expect(page.locator("#guide")).to_be_focused()
+                    for _ in range(6):  # Warranty, cost example, procurement scope, Zion, native dispatch, legacy product
                         page.keyboard.press("Tab")
                     product_link = page.locator("#quote-builder-product")
                     expect(product_link).to_be_focused()
@@ -443,7 +521,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else rfp_demo(code) if path == "{rfp}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
+            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else dispatch_example(code) if path == "{dispatch}" else rfp_demo(code) if path == "{rfp}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
