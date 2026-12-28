@@ -9,6 +9,8 @@ Zion AI Spare Parts Matcher — a read-only parts verification and quote-prepara
 
 ## Zion App Network (related apps)
 
+- RFP Responder fictional outline demos: [EN](https://ziontechgroup.com/zion-ai-rfp-responder/#demo) · [PT](https://ziontechgroup.com/zion-ai-rfp-responder/index-pt-br.html#demo) · [ES](https://ziontechgroup.com/zion-ai-rfp-responder/index-es.html#demo) · [FR](https://ziontechgroup.com/zion-ai-rfp-responder/index-fr.html#demo) · [DE](https://ziontechgroup.com/zion-ai-rfp-responder/index-de.html#demo). Human review required; no eligibility, compliance, pricing or bid submission decision.
+
 - [zion-ai-field-dispatch-optimizer](https://github.com/Zion-support/zion-ai-field-dispatch-optimizer) — https://ziontechgroup.com/zion-ai-field-dispatch-optimizer/
 - [zion-ai-ticket-triage](https://github.com/Zion-support/zion-ai-ticket-triage) — https://ziontechgroup.com/zion-ai-ticket-triage/
 - [zion-ai-rma-tracker](https://github.com/Zion-support/zion-ai-rma-tracker) — https://ziontechgroup.com/zion-ai-rma-tracker/

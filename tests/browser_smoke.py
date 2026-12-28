@@ -24,7 +24,7 @@ QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
 PRODUCT = "/zion-ai-quote-builder/"
 ORIGINAL_NON_DISCOVERY = [
     "/en/plans/", "{warranty}", "{quote}", "{scope}", "/", "/zion-ai-field-dispatch/",
-    PRODUCT, "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
+    PRODUCT, "{rfp}", "/zion-network/", "/privacy/",
 ]
 
 
@@ -95,6 +95,39 @@ WARRANTY_CONTRACTS = {
 }
 
 
+RFP_CONTRACTS = {
+    "en": [
+        "https://ziontechgroup.com/zion-ai-rfp-responder/#demo",
+        "RFP Responder: fictional outline demo",
+        "Organize fictional or anonymized requirements for human review. The demo does not confirm eligibility or compliance, quote a price or submit bids."
+    ],
+    "pt": [
+        "https://ziontechgroup.com/zion-ai-rfp-responder/index-pt-br.html#demo",
+        "Assistente de RFQs e editais: rascunho fictício",
+        "Organize requisitos fictícios ou anonimizados para revisão humana. A demonstração não confirma habilitação ou conformidade, não cota preço nem envia propostas."
+    ],
+    "es": [
+        "https://ziontechgroup.com/zion-ai-rfp-responder/index-es.html#demo",
+        "Asistente de licitaciones: borrador ficticio",
+        "Organice requisitos ficticios o anonimizados para revisión humana. La demostración no confirma elegibilidad ni cumplimiento, no cotiza precios ni presenta ofertas."
+    ],
+    "fr": [
+        "https://ziontechgroup.com/zion-ai-rfp-responder/index-fr.html#demo",
+        "Assistant d’appels d’offres : ébauche fictive",
+        "Organisez des exigences fictives ou anonymisées pour une revue humaine. La démonstration ne confirme ni l’éligibilité ni la conformité, ne chiffre aucune offre et ne soumet aucune candidature."
+    ],
+    "de": [
+        "https://ziontechgroup.com/zion-ai-rfp-responder/index-de.html#demo",
+        "Ausschreibungsassistent: fiktiver Entwurf",
+        "Strukturieren Sie fiktive oder anonymisierte Anforderungen zur menschlichen Prüfung. Die Demo bestätigt weder Teilnahmeberechtigung noch Konformität, erstellt kein Preisangebot und reicht kein Angebot ein."
+    ]
+}
+
+
+def rfp_demo(code):
+    return RFP_CONTRACTS[code][0]
+
+
 def warranty_example(code):
     return WARRANTY_CONTRACTS[code][0]
 
@@ -136,6 +169,27 @@ class LocaleBrowserTest(unittest.TestCase):
                 self.assertIsNotNone(card)
                 self.assertTrue(card.group(0).startswith('<article class="card"><h3>'))
                 self.assertLess(html.index('id="warranty-evidence-link"'), html.index('id="quote-cost-guide"'))
+
+    def test_native_rfp_demo_contract(self):
+        pattern = r'<article class="card"><h3><a id="rfp-demo-link" href="([^"]+)" hreflang="([^"]+)">([^<]+)</a></h3><p>([^<]+)</p></article>'
+        readme = (ROOT / "README.md").read_text()
+        for code, (language, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                destination, label, note = RFP_CONTRACTS[code]
+                expected = [(destination, language, label, note)]
+                self.assertEqual(re.findall(pattern, html), expected)
+                self.assertEqual(html.count('id="rfp-demo-link"'), 1)
+                net = html.split('<section class="net"', 1)[1]
+                cards = re.findall(r'<article class="card">[^\n]*</article>', net)
+                self.assertEqual(len(cards), 6)
+                self.assertIn('id="rfp-demo-link"', cards[3])
+                self.assertIn(destination, readme)
+                stale_url = html.replace(destination, ORIGIN + "/zion-ai-rfp-responder/")
+                stale_copy = html.replace(note, "Guaranteed compliant bid submission.")
+                self.assertNotEqual(re.findall(pattern, stale_url), expected)
+                self.assertNotEqual(re.findall(pattern, stale_copy), expected)
+                print(f'Native RFP demo contract and stale claim/URL rejection: {language}')
 
     def test_procurement_scope_contract(self):
         for code, (language, filename) in LOCALES.items():
@@ -189,6 +243,11 @@ class LocaleBrowserTest(unittest.TestCase):
                     lang = LOCALES[key][0]
                     canonical = url.split("#", 1)[0]
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><h2 id="scope-example" tabindex="-1">Procurement scope fixture</h2></main></html>')
+                elif route.request.method == "GET" and url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in RFP_CONTRACTS.values()}:
+                    key = next(key for key, v in RFP_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
+                    lang = LOCALES[key][0]
+                    canonical = url.split("#", 1)[0]
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><section id="demo" tabindex="-1"><h2>Fictional requirements demo fixture</h2><label for="p">Sample requirements</label><textarea id="p"></textarea><button type="button">Generate outline</button><div id="o" style="display:none"></div></section></main></html>')
                 elif path in ("/plans/", "/en/plans/"):
                     lang = "pt-BR" if path == "/plans/" else "en"
                     route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{ORIGIN + path}"></head><main><h1>Plans fixture</h1></main></html>')
@@ -283,6 +342,29 @@ class LocaleBrowserTest(unittest.TestCase):
                             "fr": "(en anglais)", "de": "(auf Englisch)",
                         }[code], product_link.inner_text())
                     print(f"Native quote links: {language} at {width}px")
+                    page.keyboard.press("Tab")
+                    rfp_link = page.locator("#rfp-demo-link")
+                    expect(rfp_link).to_be_focused()
+                    expect(rfp_link).to_have_attribute("href", rfp_demo(code))
+                    expect(rfp_link).to_have_attribute("hreflang", language)
+                    self.assertEqual(rfp_link.inner_text(), RFP_CONTRACTS[code][1])
+                    self.assertEqual(rfp_link.locator("xpath=ancestor::article").locator("p").inner_text(), RFP_CONTRACTS[code][2])
+                    self.assertEqual(rfp_link.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(rfp_demo(code), wait_until="domcontentloaded")
+                    expect(page.locator("#demo")).to_be_focused()
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", rfp_demo(code).split("#", 1)[0])
+                    expect(page.locator("#p")).to_have_value("")
+                    expect(page.locator("#o")).to_have_text("")
+                    expect(page.locator("#o")).to_be_hidden()
+                    expect(page.locator("form")).to_have_count(0)
+                    self.assertEqual(external_requests[-1], rfp_demo(code).split("#", 1)[0])
+                    page.go_back()
+                    self.assertEqual(page.url, start + "#guide")
+                    expect(rfp_link).to_have_attribute("href", rfp_demo(code))
+                    self.check_page(page, code, language, filename, width)
+                    print(f"Native RFP demo Tab/Enter/Back, no input or submission: {language} at {width}px")
 
                     for index, (target_language, target_file) in enumerate(LOCALES.values()):
                         page.goto(start)
@@ -361,7 +443,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
+            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else rfp_demo(code) if path == "{rfp}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")
