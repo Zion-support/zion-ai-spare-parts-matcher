@@ -9,6 +9,8 @@ Zion AI Spare Parts Matcher — a read-only parts verification and quote-prepara
 
 ## Zion App Network (related apps)
 
+- Smart Dispatch fictional manual qualification examples: [EN](https://ziontechgroup.com/smart-dispatch-optimizer/#dispatch-example) · [PT](https://ziontechgroup.com/smart-dispatch-optimizer/index-pt-br.html#dispatch-example) · [ES](https://ziontechgroup.com/smart-dispatch-optimizer/index-es.html#dispatch-example) · [FR](https://ziontechgroup.com/smart-dispatch-optimizer/index-fr.html#dispatch-example) · [DE](https://ziontechgroup.com/smart-dispatch-optimizer/index-de.html#dispatch-example). No automated matching, parts tracking, routing, booking or dispatch; documented qualification, written availability, client acceptance, matching PO and separate Zion release remain necessary.
+
 - RFP Responder fictional outline demos: [EN](https://ziontechgroup.com/zion-ai-rfp-responder/#demo) · [PT](https://ziontechgroup.com/zion-ai-rfp-responder/index-pt-br.html#demo) · [ES](https://ziontechgroup.com/zion-ai-rfp-responder/index-es.html#demo) · [FR](https://ziontechgroup.com/zion-ai-rfp-responder/index-fr.html#demo) · [DE](https://ziontechgroup.com/zion-ai-rfp-responder/index-de.html#demo). Human review required; no eligibility, compliance, pricing or bid submission decision.
 
 - [zion-ai-field-dispatch-optimizer](https://github.com/Zion-support/zion-ai-field-dispatch-optimizer) — https://ziontechgroup.com/zion-ai-field-dispatch-optimizer/
