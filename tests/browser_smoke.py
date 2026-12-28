@@ -23,7 +23,7 @@ LOCAL_ASSETS = {"/", "/styles.css", *("/" + filename for _, filename in LOCALES.
 QUOTE_SUFFIX = {"en": "", "pt": "-pt-br", "es": "-es", "fr": "-fr", "de": "-de"}
 PRODUCT = "/zion-ai-quote-builder/"
 ORIGINAL_NON_DISCOVERY = [
-    "/en/plans/", "{quote}", "{scope}", "/", "/zion-ai-field-dispatch/",
+    "/en/plans/", "{warranty}", "{quote}", "{scope}", "/", "/zion-ai-field-dispatch/",
     PRODUCT, "/zion-ai-rfp-responder/", "/zion-network/", "/privacy/",
 ]
 
@@ -66,6 +66,39 @@ PROCUREMENT_CONTRACTS = {
 }
 
 
+WARRANTY_CONTRACTS = {
+    "en": [
+        "https://ziontechgroup.com/warranty-lens/#warranty-example",
+        "Review the fictional warranty evidence checklist",
+        "Written warranty terms do not establish component compatibility or authorize return or purchase."
+    ],
+    "pt": [
+        "https://ziontechgroup.com/warranty-lens/index-pt-br.html#warranty-example",
+        "Consulte o checklist fictício de evidências de garantia",
+        "Os termos de garantia por escrito não comprovam a compatibilidade da peça nem autorizam devolução ou compra."
+    ],
+    "es": [
+        "https://ziontechgroup.com/warranty-lens/index-es.html#warranty-example",
+        "Revise la lista ficticia de evidencias de garantía",
+        "Los términos de garantía por escrito no demuestran la compatibilidad de la pieza ni autorizan su devolución o compra."
+    ],
+    "fr": [
+        "https://ziontechgroup.com/warranty-lens/index-fr.html#warranty-example",
+        "Consultez la liste fictive des preuves de garantie",
+        "Les conditions de garantie écrites ne prouvent pas la compatibilité de la pièce et n’autorisent ni son retour ni son achat."
+    ],
+    "de": [
+        "https://ziontechgroup.com/warranty-lens/index-de.html#warranty-example",
+        "Fiktive Checkliste für Garantienachweise ansehen",
+        "Schriftliche Garantiebedingungen belegen weder die Kompatibilität des Teils noch die Freigabe zur Rückgabe oder zum Kauf."
+    ]
+}
+
+
+def warranty_example(code):
+    return WARRANTY_CONTRACTS[code][0]
+
+
 def procurement_example(code):
     return PROCUREMENT_CONTRACTS[code][0]
 
@@ -87,6 +120,22 @@ class LocaleBrowserTest(unittest.TestCase):
                 links = re.findall(r'<a class="cta alt" href="([^"]+)"([^>]*)>([^<]+)</a>', html)
                 attrs = '' if code == 'en' else ' hreflang="' + plan_language(code) + '"'
                 self.assertEqual(links, [(ORIGIN + plan_path(code), attrs, PLAN_LABELS[code])])
+
+    def test_native_warranty_evidence_contract(self):
+        readme = (ROOT / "README.md").read_text()
+        self.assertIn("not automated compatibility matching", readme)
+        self.assertNotIn("Discovery call:", readme)
+        for code, (language, filename) in LOCALES.items():
+            with self.subTest(locale=code):
+                html = (ROOT / filename).read_text()
+                destination, label, note = WARRANTY_CONTRACTS[code]
+                self.assertIn(destination, readme)
+                link = f'<a id="warranty-evidence-link" href="{destination}" hreflang="{language}">{label}</a>. {note}'
+                self.assertEqual(html.count(link), 1)
+                card = re.search(r'<article class="card">[^\n]*id="warranty-evidence-link"[^\n]*</article>', html)
+                self.assertIsNotNone(card)
+                self.assertTrue(card.group(0).startswith('<article class="card"><h3>'))
+                self.assertLess(html.index('id="warranty-evidence-link"'), html.index('id="quote-cost-guide"'))
 
     def test_procurement_scope_contract(self):
         for code, (language, filename) in LOCALES.items():
@@ -130,7 +179,12 @@ class LocaleBrowserTest(unittest.TestCase):
                 route.continue_()
             elif route.request.is_navigation_request() and url.startswith(ORIGIN + "/"):
                 external_requests.append(url.split("#", 1)[0])
-                if url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in PROCUREMENT_CONTRACTS.values()}:
+                if route.request.method == "GET" and url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in WARRANTY_CONTRACTS.values()}:
+                    key = next(key for key, v in WARRANTY_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
+                    lang = LOCALES[key][0]
+                    canonical = url.split("#", 1)[0]
+                    route.fulfill(content_type="text/html", body=f'<!doctype html><html lang="{lang}"><head><link rel="canonical" href="{canonical}"></head><main><h2 id="warranty-example" tabindex="-1">Warranty evidence fixture</h2></main></html>')
+                elif url.split("#", 1)[0] in {v[0].split("#", 1)[0] for v in PROCUREMENT_CONTRACTS.values()}:
                     key = next(key for key, v in PROCUREMENT_CONTRACTS.items() if v[0].split("#", 1)[0] == url.split("#", 1)[0])
                     lang = LOCALES[key][0]
                     canonical = url.split("#", 1)[0]
@@ -163,7 +217,31 @@ class LocaleBrowserTest(unittest.TestCase):
                     expect(page.locator("#guide")).to_be_focused()
                     self.assertEqual(page.url, start + "#guide")
 
+                    page.keyboard.press("Tab")
+                    warranty_link = page.locator("#warranty-evidence-link")
+                    expect(warranty_link).to_be_focused()
+                    expect(warranty_link).to_have_attribute("href", warranty_example(code))
+                    expect(warranty_link).to_have_attribute("hreflang", language)
+                    self.assertEqual(warranty_link.inner_text(), WARRANTY_CONTRACTS[code][1])
+                    self.assertEqual(warranty_link.evaluate("(a) => getComputedStyle(a).outlineStyle"), "solid")
+                    page.keyboard.press("Enter")
+                    page.wait_for_url(warranty_example(code), wait_until="domcontentloaded")
+                    expect(page.locator("#warranty-example")).to_be_focused()
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", warranty_example(code).split("#", 1)[0])
+                    self.assertEqual(external_requests[-1], warranty_example(code).split("#", 1)[0])
+                    page.go_back()
+                    expect(warranty_link).to_have_attribute("href", warranty_example(code))
+                    print(f"Native warranty evidence Tab/Enter/Back destination: {language} at {width}px")
+
+                    page.goto(start)
+                    page.keyboard.press("Tab")
+                    expect(page.locator(":focus")).to_have_attribute("href", "#guide")
+                    page.keyboard.press("Enter")
+                    expect(page.locator("#guide")).to_be_focused()
                     quote_url = quote_example(code)
+                    page.keyboard.press("Tab")
+                    expect(warranty_link).to_be_focused()
                     page.keyboard.press("Tab")
                     quote_link = page.locator("#quote-cost-guide")
                     expect(quote_link).to_be_focused()
@@ -174,6 +252,8 @@ class LocaleBrowserTest(unittest.TestCase):
 
                     page.goto(start + "#guide")
                     expect(page.locator("#guide")).to_be_focused()
+                    page.keyboard.press("Tab")
+                    expect(page.locator("#warranty-evidence-link")).to_be_focused()
                     page.keyboard.press("Tab")
                     expect(page.locator("#quote-cost-guide")).to_be_focused()
                     page.keyboard.press("Tab")
@@ -191,7 +271,7 @@ class LocaleBrowserTest(unittest.TestCase):
 
                     page.goto(start + "#guide")
                     expect(page.locator("#guide")).to_be_focused()
-                    for _ in range(5):  # Cost example, procurement scope, Zion, Field Dispatch, then legacy product
+                    for _ in range(6):  # Warranty, cost example, procurement scope, Zion, Field Dispatch, legacy product
                         page.keyboard.press("Tab")
                     product_link = page.locator("#quote-builder-product")
                     expect(product_link).to_be_focused()
@@ -281,7 +361,7 @@ class LocaleBrowserTest(unittest.TestCase):
         guide = f"{ORIGIN}/{code}{APP}#task-example"
         self.assertEqual(
             [link for link in actual if link not in {guide, discovery}],
-            [quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
+            [warranty_example(code) if path == "{warranty}" else quote_example(code) if path == "{quote}" else procurement_example(code) if path == "{scope}" else ORIGIN + (plan_path(code) if path == "/en/plans/" else path) for path in ORIGINAL_NON_DISCOVERY],
         )
         # Ensure the shared stylesheet applied and every visible grid/nav stays within the viewport.
         self.assertEqual(page.locator(".grid").first.evaluate("(el) => getComputedStyle(el).display"), "grid")

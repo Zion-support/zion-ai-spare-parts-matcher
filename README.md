@@ -1,9 +1,10 @@
 # zion-ai-spare-parts-matcher
-Zion AI Spare Parts Matcher — AI-powered compatibility matching for Dell, HPE, Oracle SPARC and IBM server spare parts. Part of the Zion Tech Group AI apps network.
+Zion AI Spare Parts Matcher — a read-only parts verification and quote-preparation guide, not automated compatibility matching, live availability, or purchasing authorization. Part of the Zion Tech Group AI apps network.
 
 - 🌐 Live app: https://ziontechgroup.com/zion-ai-spare-parts-matcher/
 - 💼 Plans & pricing: https://ziontechgroup.com/en/plans/
-- 📞 Discovery call: https://ziontechgroup.com/discovery/
+- Free online Discovery: [English](https://ziontechgroup.com/en/discovery/#dq) · [Português (Brasil)](https://ziontechgroup.com/pt/discovery/#dq) · [Español](https://ziontechgroup.com/es/discovery/#dq) · [Français](https://ziontechgroup.com/fr/discovery/#dq) · [Deutsch](https://ziontechgroup.com/de/discovery/#dq)
+- Warranty Lens fictional evidence examples: [EN](https://ziontechgroup.com/warranty-lens/#warranty-example) · [PT-BR](https://ziontechgroup.com/warranty-lens/index-pt-br.html#warranty-example) · [ES](https://ziontechgroup.com/warranty-lens/index-es.html#warranty-example) · [FR](https://ziontechgroup.com/warranty-lens/index-fr.html#warranty-example) · [DE](https://ziontechgroup.com/warranty-lens/index-de.html#warranty-example). Written warranty terms do not establish compatibility, return or purchase authorization.
 - 🧰 All tools: https://ziontechgroup.com/tools/
 
 ## Zion App Network (related apps)
